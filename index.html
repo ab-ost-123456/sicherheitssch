@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Einlagen in Sicherheitsschuhen</title>
+<style>
+  /* ====== Easy-to-change settings ====== */
+  :root {
+    --bg: #1B2328;        /* background around the slide (dark petrol, palette A) */
+    --accent: #C85F00;    /* button colour (orange) */
+    --btn: 104px;         /* button size */
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: var(--bg);
+    font-family: "Roboto", "Helvetica Neue", Arial, sans-serif;
+    user-select: none; -webkit-user-select: none;
+    touch-action: none; overscroll-behavior: none;
+  }
+
+  /* Slide area: leaves room left/right for the buttons */
+  .stage {
+    position: fixed; inset: 0;
+    padding: 28px calc(var(--btn) + 56px) 84px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .stage img {
+    max-width: 100%; max-height: 100%; object-fit: contain;
+    border-radius: 6px; box-shadow: 0 10px 40px rgba(0,0,0,.45);
+    background: #fff; pointer-events: none;
+  }
+  .in-next { animation: inNext .3s ease; }
+  .in-prev { animation: inPrev .3s ease; }
+  @keyframes inNext { from { transform: translateX(70px); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes inPrev { from { transform: translateX(-70px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  /* Big round buttons left and right */
+  .nav {
+    position: fixed; top: 50%; transform: translateY(-50%);
+    width: var(--btn); height: var(--btn); border-radius: 50%; border: 0; cursor: pointer;
+    background: var(--accent); color: #fff; font-size: 60px; font-weight: 700; line-height: 1;
+    display: grid; place-items: center; padding-bottom: 6px;
+    box-shadow: 0 6px 18px rgba(0,0,0,.4);
+  }
+  .nav:active { transform: translateY(-50%) scale(.93); }
+  .nav.prev { left: 28px; }
+  .nav.next { right: 28px; }
+  .nav.off  { opacity: .25; }
+  .nav.restart { font-size: 52px; }
+
+  /* Bottom: dots + counter */
+  .bottom {
+    position: fixed; left: 0; right: 0; bottom: 22px;
+    display: flex; align-items: center; justify-content: center; gap: 22px; color: #fff;
+  }
+  .dots { display: flex; gap: 12px; }
+  .dot {
+    width: 18px; height: 18px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
+    background: rgba(255,255,255,.3);
+  }
+  .dot.active { background: var(--accent); transform: scale(1.25); }
+  .counter { font-size: 22px; font-weight: 600; color: #D5E0E3; min-width: 70px; }
+</style>
+</head>
+<body>
+
+<div class="stage" id="stage"></div>
+
+<button class="nav prev" id="prevBtn" aria-label="Eine Folie zurück">&#x2039;</button>
+<button class="nav next" id="nextBtn" aria-label="Nächste Folie">&#x203A;</button>
+
+<div class="bottom">
+  <div class="dots" id="dots"></div>
+  <div class="counter" id="counter"></div>
+</div>
+
+<script>
+/* =====================================================================
+   SLIDES — the image files in this repo, in order.
+   To change the presentation: replace the images (same names), or edit this list.
+   ===================================================================== */
+const SLIDES = [
+  "folie1.png",
+  "folie2.png",
+  "folie3.png",
+  "folie4.png",
+  "folie5.png",
+  "folie6.png",
+  "folie7.png"
+];
+
+/* After this many seconds without a touch, go back to the first slide. 0 = never. */
+const IDLE_SECONDS = 90;
+
+/* --------------------------------------------------------------------- */
+const stage = document.getElementById("stage");
+const prevBtn = document.getElementById("prevBtn");
+const nextBtn = document.getElementById("nextBtn");
+const dots = document.getElementById("dots");
+const counter = document.getElementById("counter");
+let index = 0, idleT = null;
+
+// preload all slides so flipping is instant
+const imgs = SLIDES.map(src => { const im = new Image(); im.src = src; im.alt = ""; return im; });
+
+SLIDES.forEach((_, i) => {
+  const d = document.createElement("button");
+  d.className = "dot"; d.setAttribute("aria-label", `Folie ${i + 1}`);
+  d.addEventListener("click", () => go(i));
+  dots.appendChild(d);
+});
+
+function go(i, dir) {
+  if (i < 0 || i >= SLIDES.length) return;
+  if (dir === undefined) dir = i > index ? 1 : i < index ? -1 : 0;
+  index = i;
+  const im = imgs[i];
+  im.classList.remove("in-next", "in-prev");
+  stage.replaceChildren(im);
+  if (dir) { void im.offsetWidth; im.classList.add(dir > 0 ? "in-next" : "in-prev"); }
+
+  const last = i === SLIDES.length - 1;
+  prevBtn.classList.toggle("off", i === 0);
+  nextBtn.innerHTML = last ? "&#x21BB;" : "&#x203A;";          // on the last slide: "start again"
+  nextBtn.classList.toggle("restart", last);
+  nextBtn.setAttribute("aria-label", last ? "Von vorne beginnen" : "Nächste Folie");
+  dots.querySelectorAll(".dot").forEach((d, n) => d.classList.toggle("active", n === i));
+  counter.textContent = `${i + 1} / ${SLIDES.length}`;
+}
+const next = () => index === SLIDES.length - 1 ? go(0, -1) : go(index + 1, 1);
+const prev = () => go(index - 1, -1);
+
+prevBtn.addEventListener("click", prev);
+nextBtn.addEventListener("click", next);
+
+/* Swipe left/right anywhere on the slide */
+let sx = null, sy = null;
+stage.addEventListener("pointerdown", e => { sx = e.clientX; sy = e.clientY; });
+stage.addEventListener("pointerup", e => {
+  if (sx === null) return;
+  const dx = e.clientX - sx, dy = e.clientY - sy;
+  sx = sy = null;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) dx < 0 ? next() : prev();
+});
+
+/* Keyboard (for testing on a laptop) */
+document.addEventListener("keydown", e => {
+  if (["ArrowRight", "PageDown", " "].includes(e.key)) next();
+  if (["ArrowLeft", "PageUp"].includes(e.key)) prev();
+});
+
+/* Idle: back to slide 1 */
+function resetIdle() {
+  clearTimeout(idleT);
+  if (IDLE_SECONDS > 0) idleT = setTimeout(() => { if (index !== 0) go(0, -1); }, IDLE_SECONDS * 1000);
+}
+["pointerdown", "keydown"].forEach(ev => window.addEventListener(ev, resetIdle, { passive: true }));
+
+/* Kiosk hygiene */
+document.addEventListener("contextmenu", e => e.preventDefault());
+document.addEventListener("dragstart", e => e.preventDefault());
+
+go(0, 0);
+resetIdle();
+</script>
+</body>
+</html>
